@@ -35,6 +35,7 @@ export class Parser {
         // readBraceContent; it belongs outside an inline command's content.
         this.braceLeadingSpace = false;
         this.braceTrailingSpace = false;
+        this.braceDepth = 0;
         // Source range of the last peekIsOptionalBeforeBrace scan that failed:
         // from its '[' up to the token that stopped it.
         this.failedScanStart = -1;
@@ -51,8 +52,23 @@ export class Parser {
         this.nextToken();
         this.nextToken();
     }
+    // Skip comments when using a token, not when prefetching it: the token
+    // fetched with the outermost '}' is already outside the argument.
+    skipBraceComments(tok) {
+        if (this.braceDepth === 0 || tok.type !== TokenType.COMMENT)
+            return tok;
+        const spaceBefore = tok.spaceBefore;
+        do {
+            tok = this.lexer.nextToken();
+            if (tok.type === TokenType.NEWLINE)
+                tok = this.lexer.nextToken();
+        } while (tok.type === TokenType.COMMENT);
+        // The comment eats the newline and indentation, but not a preceding space.
+        tok.spaceBefore = spaceBefore;
+        return tok;
+    }
     nextToken() {
-        this.curToken = this.peekToken;
+        this.curToken = this.skipBraceComments(this.peekToken);
         this.peekToken = this.lexer.nextToken();
     }
     getErrors() {
@@ -500,7 +516,7 @@ export class Parser {
         let value = '';
         let text = '';
         let braceCount = 1;
-        let prev = null;
+        this.braceDepth++;
         this.nextToken(); // Move past opening brace
         // Whitespace just inside the braces, as in readBraceContent. Kept in
         // locals until the end because nested commands reset the fields.
@@ -524,7 +540,7 @@ export class Parser {
                     mathEnd = null;
                 }
             }
-            if (prev !== null && (this.lexer.target === 'markdown' ? tok.spaceBefore : tok.position > prev.position + prev.literal.length)) {
+            if (tok.spaceBefore && value !== '') {
                 value += ' ';
                 text += ' ';
             }
@@ -570,9 +586,9 @@ export class Parser {
                 // Math keeps a symbol command as its source, as parseMath does
                 text += inMath && isSymbolCommand(tok) ? tok.literal : displayText(tok);
             }
-            prev = this.curToken;
             this.nextToken();
         }
+        this.braceDepth--;
         if (this.curTokenIs(TokenType.EOF)) {
             this.errors.push(UNTERMINATED_GROUP);
         }
@@ -611,7 +627,7 @@ export class Parser {
                 break;
             }
         }
-        const result = !atBlankLine && tok.type === TokenType.RBRACKET && this.lexer.nextToken().type === TokenType.LBRACE;
+        const result = !atBlankLine && tok.type === TokenType.RBRACKET && this.skipBraceComments(this.lexer.nextToken()).type === TokenType.LBRACE;
         this.lexer.restoreState(state);
         if (!result) {
             this.failedScanStart = start;
@@ -627,6 +643,7 @@ export class Parser {
         }
         let content = '';
         let braceCount = 1;
+        this.braceDepth++;
         this.nextToken(); // Move past opening brace
         this.braceLeadingSpace = this.curToken.spaceBefore && !this.curTokenIs(TokenType.RBRACE);
         this.braceTrailingSpace = false;
@@ -649,6 +666,7 @@ export class Parser {
                 this.nextToken();
             }
         }
+        this.braceDepth--;
         if (braceCount > 0) {
             this.errors.push(UNTERMINATED_GROUP);
         }
@@ -689,6 +707,7 @@ export class Parser {
         return this.curToken.type === t;
     }
     peekTokenIs(t) {
+        this.peekToken = this.skipBraceComments(this.peekToken);
         return this.peekToken.type === t;
     }
     expectPeek(t) {

@@ -7,11 +7,13 @@ export declare class Parser {
     private errors;
     private braceLeadingSpace;
     private braceTrailingSpace;
+    private braceDepth;
     private failedScanStart;
     private failedScanEnd;
     private failedScanAtBlankLine;
     private lists;
     constructor(lexer: Lexer);
+    private skipBraceComments;
     private nextToken;
     getErrors(): string[];
     private peekError;

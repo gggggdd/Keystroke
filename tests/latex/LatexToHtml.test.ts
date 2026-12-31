@@ -303,6 +303,28 @@ describe('body output', () => {
     });
 });
 
+describe('comments inside LaTeX brace groups (#133)', () => {
+    it.each([
+        ['\\textbf{a % note\nb}', '<strong>a b</strong>'],
+        ['\\textbf{a%\nb}', '<strong>ab</strong>'],
+        ['\\section{Title % note\n}', '<h1>Title</h1>'],
+        ['\\texttt{a% first\r\n  % second\r\n\tb}', '<code>ab</code>'],
+        ['\\textbf{50\\%% note\n  \\textit{off}}', '<strong>50%<em>off</em></strong>'],
+        ['\\textbf{a\\textit% note\n  {b}c}', '<strong>a<em>b</em>c</strong>'],
+        ['\\textbf{\\textit[opt]% note\n  {x}}', '<strong><em>x</em></strong>'],
+        ['\\textbf{\\href{/a}% note\n  {go}}', '<strong><a href="/a">go</a></strong>'],
+        ['\\href{/a% note\n  b}{go}', '<a href="/ab">go</a>'],
+        ['\\textbf{a% note\n  }b', '<strong>a</strong>b'],
+        ['\\texttt{a % note\n}b', '<code>a</code> b'],
+    ])('keeps only the space before the comment in %j', (input, expected) => {
+        expect(latexToHtmlBodyOnly(input)).toBe(expected);
+    });
+
+    it('keeps a top-level comment immediately after a group', () => {
+        expect(latexToHtmlBodyOnly('\\textbf{a%\nb}% outer\nc')).toBe('<strong>ab</strong><!-- % outer -->\nc');
+    });
+});
+
 // Regression tests for https://github.com/wwelden/Keystroke/issues/25.
 describe('LaTeX to HTML content loss (#25)', () => {
     it('keeps spaces between words in body text', () => {
